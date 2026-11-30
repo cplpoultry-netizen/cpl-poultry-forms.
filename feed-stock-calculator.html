@@ -169,6 +169,9 @@
       <div class="field"><label>Date</label><input type="date" id="f-date"></div>
       <div class="field"><label>Recorded By</label><input type="text" id="f-name" placeholder="e.g. Robert Wartovo"></div>
     </div>
+    <div class="row">
+      <div class="field"><label>Location</label><input type="text" id="f-location" placeholder="e.g. Breeder Farm, Feed Store"></div>
+    </div>
   </div>
 
   <div class="card">
@@ -415,7 +418,7 @@ function cplSaveNow(){
   const date = document.getElementById("f-date").value;
   if(!date){ cplStatus("Pick a Date to start saving this record automatically."); return; }
   const rows = cplFeedRows();
-  const ok = cplDbPut(date, "feedstock", { rows:rows, name:document.getElementById("f-name").value, grandTotal:rows.reduce((a,r)=>a+r.totalKg,0) });
+  const ok = cplDbPut(date, "feedstock", { rows:rows, name:document.getElementById("f-name").value, location:document.getElementById("f-location").value, grandTotal:rows.reduce((a,r)=>a+r.totalKg,0) });
   if(ok) cplStatus("Saved to records database — " + new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}));
   else cplStatus("NOT saved — storage problem", false);
 }
@@ -436,6 +439,7 @@ function cplRestoreFeed(rec){
       }
     });
     document.getElementById("f-name").value = rec.name || "";
+    document.getElementById("f-location").value = rec.location || "";
   } finally { _cplRestoring = false; }
 }
 document.getElementById("f-date").addEventListener("change", ()=>{
@@ -480,6 +484,7 @@ function collectFeeds(){
 function generatePDF(){
   const date = document.getElementById("f-date").value;
   const name = document.getElementById("f-name").value;
+  const location = document.getElementById("f-location").value;
   const grandTotal = document.getElementById("grand-total").textContent;
   const rows = collectFeeds();
 
@@ -504,9 +509,10 @@ function generatePDF(){
   doc.setFontSize(9.5);
   doc.text(`Date: ${fmtDate(date) || "_______________________"}`, marginL, 60);
   doc.text(`Recorded By: ${name || "_______________________"}`, marginL + 260, 60);
+  doc.text(`Location: ${location || "_______________________"}`, marginL, 73);
 
   doc.autoTable({
-    startY: 72,
+    startY: 85,
     margin:{left:marginL,right:marginR},
     styles:{ fontSize:9.5, cellPadding:8, halign:"center", lineColor:[180,180,170], lineWidth:0.4 },
     headStyles:{ fillColor:[47,72,45], textColor:[255,255,255], fontStyle:"bold" },
@@ -536,6 +542,7 @@ function clearForm(){
   addFeed();
   document.getElementById("f-date").value = "";
   document.getElementById("f-name").value = "";
+  document.getElementById("f-location").value = "";
   clearTimeout(_cplTimer);
   cplStatus("Form cleared. The saved record is still in the database — pick the date again to load it.");
 }
