@@ -457,37 +457,56 @@ function trRange(by){
 
 // ---- chart helpers ----
 const valueLabels = { id:"valueLabels", afterDatasetsDraw(ch){
-  // Labels are placed one by one, newest/most important first. A label that would land on another label,
-  // or outside the graph, switches to the other side of its point; if neither side is free it is left out.
-  const ctx = ch.ctx, fs = ch.$fs || 11, pad = fs*0.28, placed = [], W = ch.width, H = ch.height;
-  const sets = [];
-  ch.data.datasets.forEach((ds,di)=>{ if(ds.vl) sets.push({ ds:ds, di:di, o:ds.vl }); });
-  sets.sort((a,b)=>(a.o.prio||5)-(b.o.prio||5));
-  const hit = (a,b)=>!(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1);
-  sets.forEach(S=>{
-    const pts = ch.getDatasetMeta(S.di).data, idx = pts.map((p,i)=>i); if(S.o.rev) idx.reverse();
-    idx.forEach(i=>{
-      const pt = pts[i], raw = S.ds.data[i], v = (raw && typeof raw === "object") ? raw.y : raw;
+  // Every figure gets a label. Labels are placed one by one; one that would land on another label or outside the graph tries other
+  // spots (above, below, beside, further away). If some figure still has no room, the whole set is tried again in a different order
+  // and the arrangement that shows the most labels is used.
+  const ctx = ch.ctx, fs = ch.$fs || 11, pad = fs*0.28, W = ch.width, H = ch.height, items = [];
+  ch.data.datasets.forEach((ds,di)=>{ if(!ds.vl) return; const S = { ds:ds, di:di, o:ds.vl }, pts = ch.getDatasetMeta(di).data;
+    pts.forEach((pt,i)=>{
+      const raw = ds.data[i], v = (raw && typeof raw === "object") ? raw.y : raw;
       if(v == null || (S.o.only && !S.o.only(raw,i))) return;
-      const t = S.o.fmt(v,i), r = (pt.options && pt.options.radius) || 0;
-      ctx.font = "bold " + fs + "px Arial"; const tw = ctx.measureText(t).width, x = pt.x + (S.o.dx||0);
-      const pref = typeof S.o.pref === "function" ? S.o.pref(raw,i) : (S.o.pref || "up");
-      const tryDirs = pref === "down" ? ["down","up"] : ["up","down"];
-      for(const dir of tryDirs){
-        const base = dir === "up" ? pt.y - (r + fs*0.45 + pad + 2) : pt.y + (r + fs*0.95 + pad + 2);
-        const box = { x0:x - tw/2 - pad*1.6, x1:x + tw/2 + pad*1.6, y0:base - fs*0.85 - pad, y1:base + fs*0.25 + pad };
+      ctx.font = "bold " + fs + "px Arial";
+      items.push({ S:S, i:i, pt:pt, t:S.o.fmt(v,i), tw:ctx.measureText(S.o.fmt(v,i)).width, r:(pt.options && pt.options.radius) || 0, x:pt.x + (S.o.dx||0),
+        pref:(typeof S.o.pref === "function" ? S.o.pref(raw,i) : (S.o.pref || "up")), prio:S.o.prio||5, rev:!!S.o.rev }); }); });
+  const hit = (a,b)=>!(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1);
+  function spots(it){
+    const upB = it.pt.y - (it.r + fs*0.45 + pad + 2), dnB = it.pt.y + (it.r + fs*0.95 + pad + 2), sideB = it.pt.y + fs*0.35, gap = it.r + 4 + pad*1.6, x = it.x, tw = it.tw;
+    const dirs = it.pref === "down" ? ["down","up"] : ["up","down"], out = dirs.map(d=>({ cx:x, base:d === "up" ? upB : dnB }));
+    out.push({ cx:x + tw/2 + gap, base:sideB }, { cx:x - tw/2 - gap, base:sideB });
+    dirs.forEach(d=>out.push({ cx:x, base:(d === "up" ? upB - fs*1.5 : dnB + fs*1.5) }));
+    out.push({ cx:x + tw/2 + gap, base:sideB - fs*1.4 }, { cx:x - tw/2 - gap, base:sideB + fs*1.4 }, { cx:x + tw/2 + gap, base:sideB + fs*1.4 }, { cx:x - tw/2 - gap, base:sideB - fs*1.4 });
+    return out;
+  }
+  function layout(list){
+    const placed = [], cmds = [];
+    list.forEach(it=>{
+      for(const sp of spots(it)){
+        const box = { x0:sp.cx - it.tw/2 - pad*1.6, x1:sp.cx + it.tw/2 + pad*1.6, y0:sp.base - fs*0.85 - pad, y1:sp.base + fs*0.25 + pad };
         if(box.x0 < 1 || box.x1 > W-1 || box.y0 < 1 || box.y1 > H-1) continue;
         if(placed.some(p=>hit(p,box))) continue;
-        placed.push(box);
-        ctx.save();
-        ctx.fillStyle = "rgba(255,255,255,0.92)"; ctx.strokeStyle = S.o.color || "#000"; ctx.lineWidth = Math.max(0.8, fs/12);
-        const w = box.x1-box.x0, h = box.y1-box.y0, rad = Math.min(h/2, fs*0.4);
-        ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(box.x0, box.y0, w, h, rad); else ctx.rect(box.x0, box.y0, w, h);
-        ctx.fill(); ctx.stroke();
-        ctx.fillStyle = S.o.color || "#000"; ctx.textAlign = "center"; ctx.fillText(t, x, base); ctx.restore();
-        break;
+        placed.push(box); cmds.push({ it:it, box:box, cx:sp.cx, base:sp.base }); break;
       }
     });
+    return cmds;
+  }
+  const byPrio = (a,b)=>a.prio - b.prio;
+  const orders = [
+    items.slice().sort((a,b)=>byPrio(a,b) || (a.rev ? b.pt.x - a.pt.x : a.pt.x - b.pt.x)),
+    items.slice().sort((a,b)=>byPrio(a,b) || (a.rev ? a.pt.x - b.pt.x : b.pt.x - a.pt.x)),
+    items.slice().sort((a,b)=>byPrio(a,b) || b.pt.y - a.pt.y),
+    items.slice().sort((a,b)=>byPrio(a,b) || a.pt.y - b.pt.y),
+    items.slice().sort((a,b)=>a.pt.y - b.pt.y),
+    items.slice().sort((a,b)=>b.pt.y - a.pt.y)
+  ];
+  let best = null;
+  for(const o of orders){ const c = layout(o); if(!best || c.length > best.length) best = c; if(best.length === items.length) break; }
+  best.forEach(c=>{
+    const S = c.it.S, box = c.box, w = box.x1 - box.x0, h = box.y1 - box.y0, rad = Math.min(h/2, fs*0.4);
+    ctx.save(); ctx.font = "bold " + fs + "px Arial";
+    ctx.fillStyle = "rgba(255,255,255,0.92)"; ctx.strokeStyle = S.o.color || "#000"; ctx.lineWidth = Math.max(0.8, fs/12);
+    ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(box.x0, box.y0, w, h, rad); else ctx.rect(box.x0, box.y0, w, h);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = S.o.color || "#000"; ctx.textAlign = "center"; ctx.fillText(c.it.t, c.cx, c.base); ctx.restore();
   });
 }};
 const whiteBg = { id:"whiteBg", beforeDraw(ch){ const c = ch.ctx; c.save(); c.globalCompositeOperation="destination-over"; c.fillStyle="#fff"; c.fillRect(0,0,ch.width,ch.height); c.restore(); } };
