@@ -311,7 +311,7 @@ function aggregate(date, rec){
     }
   }
   const f = rec.feedstock;
-  if(f){ d.feedBy = String(f.name||"").trim(); d.feedLoc = String(f.location||"").trim(); d.stockKg = n(f.grandTotal); d.stockRows = f.rows||[]; }
+  if(f){ d.feedBy = String(f.name||"").trim(); d.feedLoc = String(f.location||"").trim(); d.stockKg = n(f.grandTotal); d.stockRows = f.rows||[]; d.stockBags = d.stockRows.reduce((a,r)=>a+(Number(r.bags)||0),0); }
   return d;
 }
 let SAMPLE = false;
@@ -341,7 +341,7 @@ function summarize(days){
   S.avgEggs = S.eggs!==null && S.eggDays ? S.eggs/S.eggDays : null;
   S.hatchPct = S.eggs ? (S.hatch||0)/S.eggs*100 : null;
   S.mortM=tot("mortM"); S.mortF=tot("mortF"); S.mortT=tot("mortT");
-  S.feed=tot("feedT"); S.feedM=tot("feedM"); S.feedF=tot("feedF"); S.water=tot("water"); S.stockKg=tot("stockKg");
+  S.feed=tot("feedT"); S.feedM=tot("feedM"); S.feedF=tot("feedF"); S.water=tot("water"); S.stockKg=tot("stockKg"); S.stockBags=days.reduce((a,d)=>a+(d.stockBags||0),0);
   S.storeSum=tot("eggTotalStore"); S.curSum=tot("eggStore");
   S.hSet=tot("h_eggSet"); S.hFertile=tot("h_fertile"); S.hHatch=tot("h_hatchChicks"); S.hSalable=tot("h_salable");
   S.hPct = S.hFertile ? (S.hHatch||0)/S.hFertile*100 : null;
@@ -604,18 +604,30 @@ const KPI_DAY = {
   "Table eggs":d=>d.eggTable, "Smash eggs":d=>d.eggSmash, "Total mortality":d=>d.mortT,
   "Male / Female mortality":d=>(d.mortM===null||d.mortM===undefined)?null:fmt(d.mortM)+" M / "+fmt(d.mortF)+" F",
   "Total birds remaining (Male + Female)":d=>d.remT, "Male birds remaining (latest)":d=>d.remM, "Female birds remaining (latest)":d=>d.remF,
-  "Feed given (kg)":d=>d.feedT, "Water (litres)":d=>d.water, "Feed stock recorded (kg)":d=>(d.stockKg===null||d.stockKg===undefined)?(d.feedLoc||null):fmt(d.stockKg)+(d.feedLoc?"  —  "+d.feedLoc:""),
+  "Feed given (kg)":d=>d.feedT, "Water (litres)":d=>d.water, "Feed stock recorded (kg)":d=>feedLines(d,true), "Feed stock bags":d=>feedLines(d,false),
   "Storage eggs — all days added up":d=>d.eggTotalStore, "Current storage — all days added up":d=>d.eggStore,
   "Hatchery batches":d=>d.hCount, "Eggs set":d=>d.h_eggSet, "Chicks hatched (of fertile)":d=>d.h_hatchChicks, "Salable chicks":d=>d.h_salable,
   "Segregated eggs":d=>d.sg_total, "Clean eggs (segregation)":d=>d.sg_clean, "Table eggs (segregation, no smash)":d=>d.sg_table
 };
+function feedLines(d, kgFirst){
+  const rows = (d.stockRows||[]).filter(r=>r && (r.bags || r.totalKg));
+  if(!rows.length && (d.stockKg===null||d.stockKg===undefined)) return d.feedLoc ? [d.feedLoc] : null;
+  const out = [];
+  rows.forEach(r=>out.push((r.name||"Feed")+": "+fmt(r.bags||0)+" bag"+((r.bags||0)===1?"":"s")+" × "+fmt(r.kgPerBag||0)+" kg = "+fmt(r.totalKg||0)+" kg"));
+  const bags = rows.reduce((a,r)=>a+(r.bags||0),0);
+  if(rows.length > 1 || !rows.length) out.push("Total: "+(rows.length?fmt(bags)+" bags, ":"")+fmt(d.stockKg||0)+" kg");
+  if(d.feedLoc) out.push("Location: "+d.feedLoc);
+  return out;
+}
 let _shownDays = [];
 function showKpiDays(label){
   const f = KPI_DAY[label]; if(!f) return;
   let rows = "", any = false;
   _shownDays.forEach(d=>{
-    let v = f(d); if(v === undefined || v === null || v === "") v = "—"; else { any = true; if(typeof v === "number") v = fmt(v); else v = String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
-    rows += `<tr><td style="padding:7px 10px;border-bottom:1px solid #eee;">${niceDate(d.date)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee;text-align:right;font-weight:700;">${v}</td></tr>`;
+    let v = f(d); const esc = x=>String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;");
+    if(Array.isArray(v)) v = v.length ? v.map(esc).join("<br>") : "—";
+    else if(v === undefined || v === null || v === "") v = "—"; else { any = true; if(typeof v === "number") v = fmt(v); else v = esc(v); }
+    rows += `<tr><td style="padding:7px 10px;border-bottom:1px solid #eee;vertical-align:top;white-space:nowrap;">${niceDate(d.date)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee;text-align:right;font-weight:700;">${v}</td></tr>`;
   });
   const m = document.createElement("div");
   m.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:100001;display:flex;align-items:center;justify-content:center;padding:14px;";
@@ -631,7 +643,7 @@ function kpiPairs(S){
     [S.count,"Days recorded"], [fmt(S.eggs),"Total eggs"], [fmt(S.avgEggs),"Average eggs per day"],
     [fmt(S.hatch)+(S.hatchPct!==null?" ("+fmt(S.hatchPct)+"%)":""),"Hatchery eggs"], [fmt(S.table),"Table eggs"], [fmt(S.smash),"Smash eggs"],
     [fmt(S.mortT),"Total mortality"], [fmt(S.mortM)+" M / "+fmt(S.mortF)+" F","Male / Female mortality"],
-    [fmt(S.remT),"Total birds remaining (Male + Female)"], [fmt(S.remM),"Male birds remaining (latest)"], [fmt(S.remF),"Female birds remaining (latest)"], [fmt(S.feed),"Feed given (kg)"], [fmt(S.water),"Water (litres)"], [fmt(S.stockKg),"Feed stock recorded (kg)"],
+    [fmt(S.remT),"Total birds remaining (Male + Female)"], [fmt(S.remM),"Male birds remaining (latest)"], [fmt(S.remF),"Female birds remaining (latest)"], [fmt(S.feed),"Feed given (kg)"], [fmt(S.water),"Water (litres)"], [fmt(S.stockKg),"Feed stock recorded (kg)"], [fmt(S.stockBags),"Feed stock bags"],
     [fmt(S.storeSum),"Storage eggs — all days added up"], [fmt(S.curSum),"Current storage — all days added up"],
     [fmt(S.hBatches),"Hatchery batches"], [fmt(S.hSet),"Eggs set"], [fmt(S.hHatch)+(S.hPct!==null?" ("+fmt(S.hPct)+"%)":""),"Chicks hatched (of fertile)"], [fmt(S.hSalable),"Salable chicks"],
     [fmt(S.sgTotal),"Segregated eggs"], [fmt(S.sgClean)+(S.sgPct!==null?" ("+fmt(S.sgPct)+"%)":""),"Clean eggs (segregation)"],
