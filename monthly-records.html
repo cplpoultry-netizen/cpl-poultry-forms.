@@ -311,7 +311,7 @@ function aggregate(date, rec){
     }
   }
   const f = rec.feedstock;
-  if(f){ d.feedBy = String(f.name||"").trim(); d.stockKg = n(f.grandTotal); d.stockRows = f.rows||[]; }
+  if(f){ d.feedBy = String(f.name||"").trim(); d.feedLoc = String(f.location||"").trim(); d.stockKg = n(f.grandTotal); d.stockRows = f.rows||[]; }
   return d;
 }
 let SAMPLE = false;
@@ -334,7 +334,7 @@ function summarize(days){
   function namesOf(field){ const m = {}, order = [];
     days.forEach(d=>{ const nm = (d[field]||"").trim(); if(!nm) return; const k = nm.toLowerCase(); if(!m[k]){ m[k] = { name:nm, n:0 }; order.push(k); } m[k].n++; });
     return order.map(k=>m[k].name + " (" + m[k].n + (m[k].n===1?" day)":" days)")).join(", "); }
-  S.leaders = namesOf("leader"); S.hatchBy = namesOf("hatchBy"); S.feedBy = namesOf("feedBy");
+  S.feedLoc = namesOf("feedLoc"); S.leaders = namesOf("leader"); S.hatchBy = namesOf("hatchBy"); S.feedBy = namesOf("feedBy");
   const tot = k=>sum(days.map(d=>d[k]===undefined?null:d[k]));
   S.eggs=tot("eggTotal"); S.hatch=tot("eggHatchery"); S.table=tot("eggTable"); S.smash=tot("eggSmash");
   S.eggDays = days.filter(d=>d.eggTotal!==null && d.eggTotal!==undefined).length;
@@ -597,14 +597,14 @@ function kpi(val,label){
   return `<div class="kpi"${can?` data-kpi="${label.replace(/"/g,"&quot;")}" style="cursor:pointer;" title="Tap to see each date"`:""}><b>${val}</b><span>${label}${can?" ▸":""}</span></div>`;
 }
 // Tap a summary box to see the figure for each individual date (Co-worker and Administrator only)
-const NAME_ROWS = [["leaders","Recorded by (Daily Operation Checklist)","leader"],["hatchBy","Recorded by (Hatchery Record)","hatchBy"],["feedBy","Recorded by (Feed Stock)","feedBy"]];
+const NAME_ROWS = [["leaders","Recorded by (Daily Operation Checklist)","leader"],["hatchBy","Recorded by (Hatchery Record)","hatchBy"],["feedBy","Recorded by (Feed Stock)","feedBy"],["feedLoc","Feed Stock location","feedLoc"]];
 const KPI_DAY = {
-  "Recorded by (Daily Operation Checklist)":d=>d.leader, "Recorded by (Hatchery Record)":d=>d.hatchBy, "Recorded by (Feed Stock)":d=>d.feedBy,
+  "Recorded by (Daily Operation Checklist)":d=>d.leader, "Recorded by (Hatchery Record)":d=>d.hatchBy, "Recorded by (Feed Stock)":d=>d.feedBy, "Feed Stock location":d=>d.feedLoc,
   "Days recorded":d=>"✔", "Total eggs":d=>d.eggTotal, "Average eggs per day":d=>d.eggTotal, "Hatchery eggs":d=>d.eggHatchery,
   "Table eggs":d=>d.eggTable, "Smash eggs":d=>d.eggSmash, "Total mortality":d=>d.mortT,
   "Male / Female mortality":d=>(d.mortM===null||d.mortM===undefined)?null:fmt(d.mortM)+" M / "+fmt(d.mortF)+" F",
   "Total birds remaining (Male + Female)":d=>d.remT, "Male birds remaining (latest)":d=>d.remM, "Female birds remaining (latest)":d=>d.remF,
-  "Feed given (kg)":d=>d.feedT, "Water (litres)":d=>d.water, "Feed stock recorded (kg)":d=>d.stockKg,
+  "Feed given (kg)":d=>d.feedT, "Water (litres)":d=>d.water, "Feed stock recorded (kg)":d=>(d.stockKg===null||d.stockKg===undefined)?(d.feedLoc||null):fmt(d.stockKg)+(d.feedLoc?"  —  "+d.feedLoc:""),
   "Storage eggs — all days added up":d=>d.eggTotalStore, "Current storage — all days added up":d=>d.eggStore,
   "Hatchery batches":d=>d.hCount, "Eggs set":d=>d.h_eggSet, "Chicks hatched (of fertile)":d=>d.h_hatchChicks, "Salable chicks":d=>d.h_salable,
   "Segregated eggs":d=>d.sg_total, "Clean eggs (segregation)":d=>d.sg_clean, "Table eggs (segregation, no smash)":d=>d.sg_table
@@ -614,7 +614,7 @@ function showKpiDays(label){
   const f = KPI_DAY[label]; if(!f) return;
   let rows = "", any = false;
   _shownDays.forEach(d=>{
-    let v = f(d); if(v === undefined || v === null || v === "") v = "—"; else { any = true; if(typeof v === "number") v = fmt(v); }
+    let v = f(d); if(v === undefined || v === null || v === "") v = "—"; else { any = true; if(typeof v === "number") v = fmt(v); else v = String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
     rows += `<tr><td style="padding:7px 10px;border-bottom:1px solid #eee;">${niceDate(d.date)}</td><td style="padding:7px 10px;border-bottom:1px solid #eee;text-align:right;font-weight:700;">${v}</td></tr>`;
   });
   const m = document.createElement("div");
@@ -654,18 +654,18 @@ function refresh(){
   renderCharts(S);
   renderTrend(ym);
   const t = document.getElementById("days-table");
-  t.innerHTML = "<thead><tr><th>Date</th><th>Checklist</th><th>Feed stock</th><th>Hatchery</th><th>Eggs</th><th>Storage eggs</th><th>Mortality</th><th>Segregated</th><th>Seg. table eggs</th><th>Checklist by</th><th>Hatchery by</th><th>Feed stock by</th><th></th></tr></thead>";
+  t.innerHTML = "<thead><tr><th>Date</th><th>Checklist</th><th>Feed stock</th><th>Hatchery</th><th>Eggs</th><th>Storage eggs</th><th>Mortality</th><th>Segregated</th><th>Seg. table eggs</th><th>Checklist by</th><th>Hatchery by</th><th>Feed stock by</th><th>Feed stock location</th><th></th></tr></thead>";
   const tb = document.createElement("tbody");
   days.forEach(d=>{
     const tr = document.createElement("tr");
-    [niceDate(d.date), d.hasChecklist?"✔":"—", d.hasFeedStock?"✔":"—", d.hasHatchery?"✔":"—", fmt(d.eggTotal===undefined?null:d.eggTotal), fmt(d.eggTotalStore===undefined?null:d.eggTotalStore), fmt(d.mortT===undefined?null:d.mortT), fmt(d.sg_total===undefined?null:d.sg_total), fmt(d.sg_table===undefined?null:d.sg_table), d.leader||"", d.hatchBy||"", d.feedBy||""].forEach(x=>{ const td=document.createElement("td"); td.textContent=x; tr.appendChild(td); });
+    [niceDate(d.date), d.hasChecklist?"✔":"—", d.hasFeedStock?"✔":"—", d.hasHatchery?"✔":"—", fmt(d.eggTotal===undefined?null:d.eggTotal), fmt(d.eggTotalStore===undefined?null:d.eggTotalStore), fmt(d.mortT===undefined?null:d.mortT), fmt(d.sg_total===undefined?null:d.sg_total), fmt(d.sg_table===undefined?null:d.sg_table), d.leader||"", d.hatchBy||"", d.feedBy||"", d.feedLoc||""].forEach(x=>{ const td=document.createElement("td"); td.textContent=x; tr.appendChild(td); });
     const td = document.createElement("td");
     if(!SAMPLE && window.CPL_AUTH && CPL_AUTH.can("delete")){ const b=document.createElement("button"); b.className="danger"; b.textContent="Delete"; b.style.padding="4px 8px"; b.onclick=()=>deleteDay(d.date); td.appendChild(b); }
     tr.appendChild(td); tb.appendChild(tr);
   });
   if(days.length){
     const tr = document.createElement("tr"); tr.style.fontWeight = "800";
-    ["MONTH TOTAL","","","",fmt(S.eggs),fmt(S.storeSum),fmt(S.mortT),fmt(S.sgTotal),fmt(S.sgTable),"","",""].forEach(x=>{ const td=document.createElement("td"); td.textContent=x; tr.appendChild(td); });
+    ["MONTH TOTAL","","","",fmt(S.eggs),fmt(S.storeSum),fmt(S.mortT),fmt(S.sgTotal),fmt(S.sgTable),"","","",""].forEach(x=>{ const td=document.createElement("td"); td.textContent=x; tr.appendChild(td); });
     tb.appendChild(tr);
   }
   t.appendChild(tb);
