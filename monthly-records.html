@@ -431,14 +431,15 @@ function trendWeeks(records, upTo){
     if(upTo && date > upTo) return;
     const h = records[date] && records[date].hatchery;
     if(!h || h.deleted || !h.batches) return;
-    const ps = []; let sale = null;
+    const ps = []; let sale = null, hatched = null;
     h.batches.forEach(b=>{
       const f = parseFloat(b.fertile), c = parseFloat(b.hatchChicks); if(!isNaN(f) && f > 0 && !isNaN(c)) ps.push(c/f*100);
       const s = parseFloat(b.salable); if(!isNaN(s)) sale = (sale||0) + s;
+      const hc = parseFloat(b.hatchChicks); if(!isNaN(hc)) hatched = (hatched||0) + hc;
     });
     if(!ps.length && sale === null) return;
     const w = (typeof h.week === "number") ? h.week : weekFor(date);
-    (by[w] = by[w] || { days:[] }).days.push({ date:date, pct: ps.length ? ps.reduce((a,b)=>a+b,0)/ps.length : null, salable:sale });
+    (by[w] = by[w] || { days:[] }).days.push({ date:date, pct: ps.length ? ps.reduce((a,b)=>a+b,0)/ps.length : null, salable:sale, hatched:hatched });
   });
   trFinish(by); return by;
 }
@@ -561,7 +562,7 @@ function monthTrend(ym){
   const upTo = ym + "-" + pad(daysInMonth(ym)), today = TR.todayISO();
   const by = TR.trendWeeks(sourceRecords(ym), upTo);
   const asAt = upTo < today ? upTo : today;
-  return { by:by, nowWeek:TR.weekFor(asAt), asAt:asAt, has:Object.keys(by).length > 0 };
+  return { by:by, nowWeek:TR.weekFor(asAt), asAt:asAt, has:Object.keys(by).length > 0, ym:ym };
 }
 function renderTrend(ym){
   const box = document.getElementById("trend-box"); box.innerHTML = "";
@@ -580,6 +581,26 @@ function renderTrend(ym){
     box.appendChild(wrap);
     screenCharts.push(new Chart(canvas.getContext("2d"), g[1](T.by, 1, T.nowWeek)));
   });
+  box.appendChild(saleCheck(T));
+}
+// Shows the numbers behind the green line, week by week, so they can be compared with the Hatched and Salable columns
+function saleCheck(T){
+  const wrap = document.createElement("div"); wrap.className = "chartbox";
+  const ws = Object.keys(T.by).map(Number).sort((a,b)=>a-b);
+  let tH = 0, tS = 0, mH = 0, mS = 0, rows = "";
+  ws.forEach(w=>{
+    const days = T.by[w].days; let h = 0, sl = 0, hasS = false;
+    days.forEach(d=>{ h += d.hatched||0; if(d.salable !== null){ sl += d.salable; hasS = true; } if(d.date.slice(0,7) === T.ym){ mH += d.hatched||0; mS += d.salable||0; } });
+    tH += h; tS += sl;
+    const pc = (hasS && h) ? sl/h*100 : null;
+    const bad = !hasS || (pc !== null && pc < 85);
+    rows += `<tr style="${bad?"background:#fdecea;":""}"><td style="padding:5px 6px;border:1px solid #ddd;">Wk ${w}</td><td style="padding:5px 6px;border:1px solid #ddd;font-size:11px;">${days.map(d=>niceDate(d.date)).join(", ")}</td><td style="padding:5px 6px;border:1px solid #ddd;text-align:right;">${fmt(h)}</td><td style="padding:5px 6px;border:1px solid #ddd;text-align:right;font-weight:700;">${hasS?fmt(sl):"—"}</td><td style="padding:5px 6px;border:1px solid #ddd;text-align:right;${bad?"color:#b3261e;font-weight:700;":""}">${pc===null?"—":fmt(Math.round(pc*10)/10)+"%"}</td></tr>`;
+  });
+  wrap.innerHTML = `<h3>Saleable chicks — the numbers behind the green line</h3>
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:360px;"><thead><tr style="background:#2b4127;color:#fff;"><th style="padding:5px 6px;text-align:left;">Week</th><th style="padding:5px 6px;text-align:left;">Hatch dates</th><th style="padding:5px 6px;">Hatched</th><th style="padding:5px 6px;">Saleable</th><th style="padding:5px 6px;">Saleable %</th></tr></thead><tbody>${rows}
+    <tr style="background:#f3f0e4;font-weight:800;"><td style="padding:5px 6px;border:1px solid #ddd;" colspan="2">Total on the graph</td><td style="padding:5px 6px;border:1px solid #ddd;text-align:right;">${fmt(tH)}</td><td style="padding:5px 6px;border:1px solid #ddd;text-align:right;">${fmt(tS)}</td><td style="padding:5px 6px;border:1px solid #ddd;text-align:right;">${tH?fmt(Math.round(tS/tH*1000)/10)+"%":"—"}</td></tr></tbody></table></div>
+    <p class="hint">The graph adds up <b>Salable Chicks</b>, not <b>Hatched</b>. This month: Hatched ${fmt(mH)}, Salable ${fmt(mS)}. Salable should be a little less than Hatched (about 90–98%). A red row means Salable is blank or much lower than Hatched, so please check the Salable Chicks box for those dates in the Hatchery Record.</p>`;
+  return wrap;
 }
 function combinedImage(S){
   const cc = combinedConfig(S, true), canvas = document.createElement("canvas");
