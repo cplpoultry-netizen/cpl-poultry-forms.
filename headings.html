@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="passwords.js"></script>
+<script src="auth.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Headings</title>
+<style>
+  :root{ --ink:#1f2a1f; --paper:#f7f5ef; --green-dark:#2b4127; --amber:#c98a2c; --red:#b3261e; --line:#d8d3c4; }
+  *{box-sizing:border-box;}
+  body{ margin:0; background:var(--paper); color:var(--ink); font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; padding-bottom:90px; }
+  header{ background:var(--green-dark); color:#fff; padding:16px; text-align:center; border-bottom:4px solid var(--amber); }
+  header h1{ margin:0; font-size:20px; } header p{ margin:3px 0 0; font-size:12.5px; opacity:.85; }
+  .wrap{ max-width:760px; margin:0 auto; padding:12px; }
+  .card{ background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; }
+  .card h2{ margin:0 0 8px; font-size:15px; color:var(--green-dark); }
+  .hint{ font-size:12px; color:#6b6b5e; margin:6px 0 0; line-height:1.45; }
+  label{ display:block; font-size:12.5px; font-weight:700; margin:12px 0 2px; }
+  label small{ font-weight:400; color:#6b6b5e; }
+  input[type=text]{ width:100%; font-size:16px; padding:9px; border:1px solid var(--line); border-radius:8px; }
+  .btn{ border:0; border-radius:8px; padding:11px 14px; font-size:14px; font-weight:700; cursor:pointer; margin:4px 4px 0 0; }
+  .btn-p{ background:var(--green-dark); color:#fff; } .btn-d{ background:#fff; color:var(--red); border:1px solid var(--red); } .btn-s{ background:#e9e5d6; color:var(--ink); }
+  footer.bar{ position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line); padding:10px; display:flex; gap:8px; justify-content:center; }
+  #msg{ font-size:13px; font-weight:700; text-align:center; min-height:18px; margin:8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Headings</h1>
+  <p>Developer — change the company name, app titles and PDF headings</p>
+  <p id="sync-status" style="font-size:12px;"></p>
+  <p><a href="index.html" style="color:#ffd88a;font-size:13px;">&larr; All forms</a></p>
+</header>
+<div class="wrap">
+  <div class="card" id="denied" style="display:none;"><h2>Developer only</h2><p class="hint">Only the Developer password can change headings. Log out and log in as Developer.</p></div>
+  <div id="editor" style="display:none;">
+    <div class="card">
+      <p class="hint" style="margin-top:0;">Change a box and press <b>Save headings</b>. The new words show in every app and PDF on this phone at once, and on other phones after they sync (cloud connected) and the apps are opened again. Leave a box as it is, or empty, to keep the original words.</p>
+      <p class="hint"><b>Company boxes:</b> the Short name replaces every "CPL", the Company name replaces "Coconut Products Limited", and the Division name replaces "Poultry Division", in all apps and PDFs. <b>App titles and PDF headings:</b> only the exact heading is changed.</p>
+    </div>
+    <div id="groups"></div>
+    <div id="msg"></div>
+  </div>
+</div>
+<footer class="bar" id="bar" style="display:none;">
+  <button class="btn btn-p" onclick="saveAll()">Save headings</button>
+  <button class="btn btn-d" onclick="resetAll()">Put back the originals</button>
+</footer>
+<script>
+// ====== Records database + cloud sync (same one the other CPL apps use) ======
+const CPL_DB_KEY = "cpl_records_v1";
+let _cplDbWarned = false;
+function cplDbLoad(){
+  try{
+    const r = JSON.parse(localStorage.getItem(CPL_DB_KEY));
+    if(r && r.records) return r;
+  }catch(e){}
+  return { version:1, records:{} };
+}
+function cplDbGet(date, section){
+  const db = cplDbLoad();
+  const x = db.records[date] && db.records[date][section];
+  return (x && !x.deleted) ? x : null;
+}
+function cplDbPut(date, section, payload){
+  try{
+    const db = cplDbLoad();
+    if(!db.records[date]) db.records[date] = {};
+    payload.updated = new Date().toISOString();
+    db.records[date][section] = payload;
+    localStorage.setItem(CPL_DB_KEY, JSON.stringify(db));
+    try{ cplSyncPush([{ date:date, section:section, updated:payload.updated, payload:payload }]); }catch(e){}
+    return true;
+  }catch(e){
+    if(!_cplDbWarned){
+      _cplDbWarned = true;
+      alert("Could not save to the records database (storage full or blocked). Open the Monthly Records page and download a backup.");
+    }
+    return false;
+  }
+}
+function cplStatus(msg, ok){
+  const el = document.getElementById("rec-status");
+  if(!el) return;
+  el.textContent = msg;
+  el.style.color = ok === false ? "#ffb4ab" : "#cfe6c8";
+}
+// ---------- Cloud sync between devices (Google Sheet + Apps Script) ----------
+// Only active after you connect it on the Monthly Records page. Records still save on this device first.
+const CPL_SYNC_KEY = "cpl_sync_cfg";
+function cplSyncCfg(){
+  try{ const c = JSON.parse(localStorage.getItem(CPL_SYNC_KEY)); if(c && c.url && c.key) return c; }catch(e){}
+  return null;
+}
+function cplSyncSetStatus(m){
+  try{ localStorage.setItem("cpl_sync_status", m); }catch(e){}
+  const el = document.getElementById("sync-status"); if(el) el.textContent = m;
+}
+async function cplSyncPost(items){
+  const c = cplSyncCfg();
+  const r = await fetch(c.url, { method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body:JSON.stringify({ key:c.key, items:items }) });
+  const j = await r.json();
+  if(j.error) throw new Error(j.error);
+  return j;
+}
+let _syncQueue = [], _syncTimer = null;
+function cplSyncPush(items){
+  if(!cplSyncCfg()) return;
+  _syncQueue = _syncQueue.concat(items);
+  clearTimeout(_syncTimer);
+  _syncTimer = setTimeout(cplSyncFlush, 2500);
+}
+async function cplSyncFlush(){
+  const map = {}; _syncQueue.forEach(it=>{ map[it.date+"|"+it.section] = it; }); _syncQueue = [];
+  const items = Object.values(map);
+  if(!items.length || !cplSyncCfg()) return;
+  try{
+    if(!navigator.onLine) throw new Error("offline");
+    await cplSyncPost(items);
+    cplSyncSetStatus("Synced to the cloud — " + new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}));
+  }catch(e){ cplSyncSetStatus("Saved on this device — will sync when online"); }
+}
+function cplNormDate(d){
+  d = String(d);
+  if(/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  const m = d.match(/^\w{3} (\w{3}) (\d{1,2}) (\d{4})/);
+  if(m){ const mo = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"].indexOf(m[1]);
+    if(mo >= 0) return m[3] + "-" + String(mo+1).padStart(2,"0") + "-" + String(m[2]).padStart(2,"0"); }
+  return d;
+}
+function cplNormStamp(u){
+  u = String(u||"");
+  if(/^\d{4}-\d{2}-\d{2}T/.test(u)) return u;
+  const t = Date.parse(u); return isNaN(t) ? u : new Date(t).toISOString();
+}
+// The cloud sheet can turn dates into long date text. Read them back as normal dates, using the save time kept inside each record.
+function cplNormItem(it){
+  return { date:cplNormDate(it.date), section:it.section, payload:it.payload,
+           updated:(it.payload && it.payload.updated) ? String(it.payload.updated) : cplNormStamp(it.updated) };
+}
+// Clean up records that were saved under a long date text by an earlier sync.
+function cplDbRepair(db){
+  Object.keys(db.records).forEach(k=>{
+    if(/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    const nk = cplNormDate(k); if(!/^\d{4}-\d{2}-\d{2}$/.test(nk)) return;
+    const src = db.records[k]; db.records[nk] = db.records[nk] || {};
+    Object.keys(src).forEach(sec=>{
+      const cur = db.records[nk][sec];
+      if(!cur || (src[sec].updated||"") > (cur.updated||"")) db.records[nk][sec] = src[sec];
+    });
+    delete db.records[k];
+  });
+  return db;
+}
+async function cplSyncAll(){
+  const c = cplSyncCfg(); if(!c) return null;
+  if(!navigator.onLine){ cplSyncSetStatus("Offline — will sync when online"); return null; }
+  try{
+    cplSyncSetStatus("Syncing…");
+    const r = await fetch(c.url + (c.url.indexOf("?")>=0 ? "&" : "?") + "key=" + encodeURIComponent(c.key));
+    const j = await r.json();
+    if(j.error) throw new Error(j.error);
+    const db = cplDbRepair(cplDbLoad()), remote = {}; let pulled = 0;
+    (j.items||[]).map(cplNormItem).forEach(it=>{
+      remote[it.date+"|"+it.section] = it.updated || "";
+      const cur = db.records[it.date] && db.records[it.date][it.section];
+      if(!cur || (it.updated||"") > (cur.updated||"")){
+        if(!db.records[it.date]) db.records[it.date] = {};
+        db.records[it.date][it.section] = it.payload; pulled++;
+      }
+    });
+    localStorage.setItem(CPL_DB_KEY, JSON.stringify(db));
+    const push = [];
+    Object.keys(db.records).forEach(d=>Object.keys(db.records[d]).forEach(s=>{
+      const p = db.records[d][s], ru = remote[d+"|"+s];
+      if(ru === undefined || (p.updated||"") > ru) push.push({ date:d, section:s, updated:p.updated, payload:p });
+    }));
+    for(let i=0;i<push.length;i+=15) await cplSyncPost(push.slice(i,i+15));
+    cplSyncSetStatus("Synced — " + new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) + " (received " + pulled + ", sent " + push.length + ")");
+    if(typeof window.cplAfterSync === "function") window.cplAfterSync();
+    return { pulled:pulled, pushed:push.length };
+  }catch(e){
+    cplSyncSetStatus("Sync problem: " + (e && e.message ? e.message : "check internet and the Share setup"));
+    return null;
+  }
+}
+window.addEventListener("load", ()=>{ if(cplSyncCfg()) setTimeout(cplSyncAll, 1500); });
+window.addEventListener("online", ()=>{ if(cplSyncCfg()) cplSyncAll(); });
+
+
+// ====== Headings ======
+function setMsg(t, bad){ const m = document.getElementById("msg"); m.textContent = t; m.style.color = bad ? "#b3261e" : "#2a7a2a"; }
+function build(){
+  const map = CPL_AUTH.brandMap(), box = document.getElementById("groups"); box.innerHTML = "";
+  let group = null, card = null;
+  CPL_AUTH.items.forEach(it=>{
+    if(it.group !== group){ group = it.group; card = document.createElement("div"); card.className = "card"; card.innerHTML = "<h2></h2>"; card.firstChild.textContent = group; box.appendChild(card); }
+    const l = document.createElement("label"); l.innerHTML = "<span></span> <small></small>"; l.firstChild.textContent = it.label; l.lastChild.textContent = it.id === "abbr" || it.group === "PDF headings" ? "" : "";
+    const inp = document.createElement("input"); inp.type = "text"; inp.id = "b_" + it.id; inp.value = map[it.id] || it.from; inp.placeholder = it.from; inp.maxLength = 80;
+    l.htmlFor = inp.id; card.appendChild(l); card.appendChild(inp);
+    const h = document.createElement("div"); h.className = "hint"; h.textContent = "Original: " + it.from; card.appendChild(h);
+  });
+}
+window.saveAll = function(){
+  const map = {};
+  CPL_AUTH.items.forEach(it=>{ const v = document.getElementById("b_" + it.id).value.trim(); if(v && v !== it.from) map[it.id] = v; });
+  const ok = cplDbPut(CPL_AUTH.brandDate, "brand", { map:map });
+  setMsg(ok ? "Saved ✓ (sent to the cloud if connected). Open the apps to see the new headings." : "Could not save on this device.", !ok);
+};
+window.resetAll = function(){
+  if(!confirm("Put back all the original headings?")) return;
+  cplDbPut(CPL_AUTH.brandDate, "brand", { map:{} }); build(); setMsg("Original headings are back ✓");
+};
+window.cplAfterSync = function(){ build(); };
+document.addEventListener("DOMContentLoaded", function(){
+  if(window.CPL_AUTH && CPL_AUTH.can("brand")){ document.getElementById("editor").style.display = ""; document.getElementById("bar").style.display = ""; build(); }
+  else if(window.CPL_AUTH && CPL_AUTH.role){ document.getElementById("denied").style.display = ""; }
+  const c = cplSyncCfg(); let st = null; try{ st = localStorage.getItem("cpl_sync_status"); }catch(e){}
+  document.getElementById("sync-status").textContent = c ? (st || "Cloud sync connected.") : "Saved on this device. Connect the cloud on the Monthly Records page to share between devices.";
+});
+</script>
+</body>
+</html>

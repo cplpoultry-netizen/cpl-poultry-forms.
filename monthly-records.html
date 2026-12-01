@@ -1063,7 +1063,7 @@ document.addEventListener("visibilitychange", ()=>{ if(!document.hidden){ try{ r
 
 // ============================ START ============================
 (function init(){
-  const db = cplDbLoad(); const dates = Object.keys(db.records).sort();
+  const db = cplDbLoad(); const dates = Object.keys(db.records).filter(k=>k.slice(0,4)!=="0000").sort();
   const now = new Date();
   let ym = `${now.getFullYear()}-${pad(now.getMonth()+1)}`;
   if(dates.length && !dates.some(d=>d.slice(0,7)===ym)) ym = dates[dates.length-1].slice(0,7);
