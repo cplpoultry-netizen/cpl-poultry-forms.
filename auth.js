@@ -64,7 +64,6 @@
         + '<input id="cpl-gate-pw" type="password" autocomplete="current-password" placeholder="Password" style="width:100%;font-size:17px;padding:11px;border:1px solid #d8d3c4;border-radius:8px;text-align:center;">'
         + '<div id="cpl-gate-msg" style="color:#b3261e;font-size:13px;min-height:18px;margin:8px 0;"></div>'
         + '<button type="submit" style="width:100%;border:0;border-radius:8px;padding:12px;font-size:15px;font-weight:700;background:#2b4127;color:#fff;cursor:pointer;">Open</button>'
-        + '<div style="font-size:11.5px;color:#6a6a5e;margin-top:12px;">Viewer: view &amp; PDF · Co-worker: enter records &amp; PDF · Administrator: + backup &amp; restore · Developer: full control</div>'
         + '<div style="margin:16px auto 0;width:56px;height:2px;background:#c98a2c;border-radius:2px;"></div>'
         + '<div style="margin-top:10px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:#2b4127;font-weight:600;">Created by Robert Wartovo</div></form>';
       document.body.appendChild(d);
