@@ -519,6 +519,9 @@ function saleConfig(by, k, nowWeek){
   const fs = 11*k, R = trRange(by);
   const stdPts = []; for(let w=R.min; w<=R.max; w++) stdPts.push({ x:w, y:Math.round(stdAt(w,"doc")) });
   const actPts = Object.keys(by).map(Number).sort((a,b)=>a-b).filter(w=>by[w].sale!==null).map(w=>({ x:w, y:by[w].sale }));
+  // the scale grows to fit the biggest weekly total, so no point is ever cut off at the top
+  const top = Math.max(12000, ...actPts.map(p=>p.y), ...stdPts.map(p=>p.y));
+  const ystep = top > 40000 ? 10000 : (top > 20000 ? 5000 : 2000), ymax = Math.ceil(top*1.08/ystep)*ystep;
   return { type:"line", plugins:[valueLabels, nowLine, whiteBg],
     data:{ datasets:[
       { label:"Standard DOC", data:stdPts, borderColor:TR_DOC_RED, backgroundColor:TR_DOC_RED, borderWidth:3*k, tension:0,
@@ -529,7 +532,7 @@ function saleConfig(by, k, nowWeek){
         vl:{ fmt:v=>thou(v), color:TR_GREEN, prio:1, rev:true, pref:raw=>raw.y >= stdAt(raw.x,"doc") ? "up" : "down" } } ] },
     options:{ responsive:k===1, animation:false, maintainAspectRatio:false, nowWeek:nowWeek, layout:{ padding:{ top:18*k, right:8*k } },
       plugins:{ legend:{ display:false } },
-      scales:{ y:{ min:0, max:12000, grid:{ color:"#ebe8dc" }, ticks:{ stepSize:2000, font:{ size:fs, weight:"bold" } } },
+      scales:{ y:{ min:0, max:ymax, grid:{ color:"#ebe8dc" }, ticks:{ stepSize:ystep, font:{ size:fs, weight:"bold" } } },
                x:{ type:"linear", min:R.min, max:R.max, ticks:{ stepSize:k===1?1:3, font:{ size:k===1?9:fs }, callback:v=>v+(k===1?"":"wk") }, title:{ display:true, text:"Flock age (weeks)", font:{ size:fs } } } } } };
 }
 // a picture of a chart for the PDF
@@ -575,7 +578,7 @@ function renderTrend(ym){
    ["Actual weekly saleable chicks against the standard DOC", TR.saleConfig, "Green = actual weekly total of saleable chicks. Red = standard weekly DOC."]].forEach(g=>{
     const wrap = document.createElement("div"); wrap.className = "chartbox";
     const h = document.createElement("h3"); h.textContent = g[0]; wrap.appendChild(h);
-    const cv = document.createElement("div"); cv.style.cssText = "position:relative;height:260px;";
+    const cv = document.createElement("div"); cv.style.cssText = "position:relative;height:360px;";
     const canvas = document.createElement("canvas"); cv.appendChild(canvas); wrap.appendChild(cv);
     const p = document.createElement("p"); p.className = "hint"; p.textContent = g[2] + " Dashed line = the week we are in (as at " + niceDate(T.asAt) + ")."; wrap.appendChild(p);
     box.appendChild(wrap);
@@ -897,7 +900,7 @@ function buildMonthlyDoc(days, S, title, graph, fs, trend){
   py = newPage("Hatchery, logs & remarks");
   if(trend){
     heading("Hatchery trend — actual against standard (as at "+niceDate(trend.asAt)+")", py+4);
-    const tg = 8, tw = (pw()-2*M-tg)/2, th = tw*460/700;
+    const tg = 8, tw = (pw()-2*M-tg)/2, th = tw*560/700;
     doc.addImage(trend.fert, "PNG", M, py+10, tw, th); doc.addImage(trend.sale, "PNG", M+tw+tg, py+10, tw, th);
     doc.setFont("helvetica","normal"); doc.setFontSize(6.5); doc.setTextColor(90,90,90);
     doc.text("Left: actual weekly average fertile % (dark blue) against the standard %Hatch (light blue). Right: actual weekly saleable chicks (green) against the standard DOC (red). Dashed line = the week we are in.", M, py+th+19, {maxWidth:pw()-2*M});
@@ -963,7 +966,7 @@ function generateMonthlyPDF(){
   let trend = null;
   try{
     const T = monthTrend(ym);
-    if(T.has) trend = { asAt:T.asAt, fert:TR.trendImage(TR.actConfig(T.by, 2, T.nowWeek), 700, 460, 22), sale:TR.trendImage(TR.saleConfig(T.by, 2, T.nowWeek), 700, 460, 22) };
+    if(T.has) trend = { asAt:T.asAt, fert:TR.trendImage(TR.actConfig(T.by, 2, T.nowWeek), 700, 560, 22), sale:TR.trendImage(TR.saleConfig(T.by, 2, T.nowWeek), 700, 560, 22) };
   }catch(e){ trend = null; }
   // No page limit: every entry is printed, and tables carry on to new pages when a page is full.
   const doc = buildMonthlyDoc(days, S, title, graph, 7, trend);
