@@ -43,7 +43,7 @@
 
   var stored = null;
   try{ stored = JSON.parse(localStorage.getItem(KEY)); }catch(e){}
-  var MAX_AGE = 24*60*60*1000;   // everyone is logged out 24 hours after they signed in
+  var MAX_AGE = 7*60*1000;   // everyone is logged out after 7 minutes of no activity
   function fresh(st){ return st && typeof st.t === "number" && (Date.now() - st.t) < MAX_AGE && st.t <= Date.now() + 60000; }
   if(stored && PW[stored.role] && stored.h === PW[stored.role] && fresh(stored)) AUTH.role = stored.role;
 
@@ -182,7 +182,12 @@
   var role = AUTH.role;
   // while a page is left open, check once a minute and when the phone wakes up
   function checkExpiry(){ var st = null; try{ st = JSON.parse(localStorage.getItem(KEY)); }catch(e){} if(!fresh(st)) logout(); }
-  setInterval(checkExpiry, 60000);
+
+  // auto log out after 7 minutes without touching the screen (every device, every page)
+  var __last = 0;
+  function bump(){ var n = Date.now(); if(n - __last < 5000) return; __last = n; try{ var s = JSON.parse(localStorage.getItem(KEY)); if(s && fresh(s)){ s.t = n; localStorage.setItem(KEY, JSON.stringify(s)); } }catch(e){} }
+  ["pointerdown","keydown","touchstart","scroll","mousemove","input"].forEach(function(ev){ document.addEventListener(ev, bump, {passive:true, capture:true}); });
+  setInterval(checkExpiry, 15000);
   document.addEventListener("visibilitychange", function(){ if(!document.hidden) checkExpiry(); });
   document.addEventListener("DOMContentLoaded", function(){
     // small badge with log out
