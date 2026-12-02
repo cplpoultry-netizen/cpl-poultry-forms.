@@ -91,6 +91,7 @@
     ["egg-grading-percentage-tracker.html","Egg Grading Percentage Tracker","EGG GRADING PERCENTAGE TRACKER"],
     ["egg-storage-tracker.html","Egg Storage Tracker","EGG STORAGE TRACKER"],
     ["feed-stock-calculator.html","Feed Stock Calculator","FEED STOCK CALCULATOR"],
+    ["medication-calculator.html","Medication & Vitamin Calculator","MEDICATION & VITAMIN DOSE CALCULATION"],
     ["hatch-trend.html","Hatchery Trend","HATCHERY TREND \u2014 ACTUAL AGAINST STANDARD"],
     ["hatchery-daily-temperature-record.html","Hatchery Daily Temperature Record","DAILY TEMPERATURE RECORD"],
     ["hatchery-report.html","Hatchery Record","HATCHERY RECORD"],
@@ -197,7 +198,7 @@
     hideIf("#days-card", !AUTH.can("days"));
     hideIf("#dev-card", !AUTH.can("brand"));
 
-    if(role !== "viewer") return;
+    if(role !== "viewer" || document.body.hasAttribute("data-tool")) return;
 
     // ---------------- Viewer: look and print only ----------------
     var KEEP_IDS = { "f-date":1, "month":1, "sync-pass":1, "sync-url":1 };

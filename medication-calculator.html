@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="passwords.js"></script>
+<script src="auth.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Medication & Vitamin Calculator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+  :root{ --ink:#1f2a1f; --paper:#f7f5ef; --green:#3f5d3a; --green-dark:#2b4127; --amber:#c98a2c; --line:#d8d3c4; --card:#ffffff; --red:#b3261e; }
+  *{box-sizing:border-box;}
+  body{ margin:0; font-family:'Segoe UI', Roboto, Arial, sans-serif; background:var(--paper); color:var(--ink); padding-bottom:100px; }
+  header{ background:var(--green-dark); color:#fff; padding:18px 16px 16px; border-bottom:3px solid var(--amber); position:sticky; top:0; z-index:10; }
+  header h1{ margin:0; font-size:16.5px; font-weight:700; letter-spacing:.3px; }
+  header p{ margin:4px 0 0; font-size:12.5px; opacity:.85; }
+  .wrap{max-width:960px;margin:0 auto;padding:14px;}
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:14px; box-shadow:0 1px 3px rgba(43,65,39,.06); }
+  .card h2{ font-size:13px; margin:0 0 10px; color:#fff; background:var(--green-dark); text-transform:uppercase; letter-spacing:.5px; padding:8px 10px; border-radius:6px; border-left:4px solid var(--amber); }
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
+  .field{flex:1;min-width:140px;}
+  .field.sm{min-width:96px;}
+  label{ display:block; font-size:10.5px; color:#5a5a4f; margin-bottom:3px; font-weight:700; text-transform:uppercase; letter-spacing:.3px; }
+  input,select{ width:100%; padding:9px 8px; border:1px solid var(--line); border-radius:6px; font-size:14px; background:#fff; color:var(--ink); font-weight:600; }
+  input[readonly]{ background:#f0efe8; color:var(--green-dark); }
+  input:focus,select:focus{ outline:2px solid var(--green); outline-offset:1px; }
+  .hint{ font-size:11.5px; color:#7a7a6d; margin-top:6px; line-height:1.4; }
+  .sexcol{ border:1px solid var(--line); border-radius:8px; padding:10px; flex:1; min-width:150px; }
+  .sexcol h3{ margin:0 0 8px; font-size:12.5px; color:var(--green-dark); text-transform:uppercase; letter-spacing:.4px; }
+  .hide{display:none!important;}
+  table.res{ width:100%; border-collapse:collapse; font-size:13.5px; }
+  table.res th{ background:var(--green-dark); color:#fff; padding:10px 8px; font-size:11px; text-align:center; border:1px solid var(--green-dark); border-bottom:2px solid var(--amber); }
+  table.res td{ border:1px solid var(--line); padding:10px 8px; text-align:center; }
+  table.res td:first-child, table.res th:first-child{ text-align:left; }
+  table.res tr.tot td{ background:#fbeceb; color:var(--red); font-weight:800; font-size:15px; }
+  table.res td small{ display:block; color:#7a7a6d; font-weight:600; font-size:11px; }
+  .formula{ background:#f0efe8; border-left:4px solid var(--amber); border-radius:6px; padding:9px 11px; margin-top:8px; font-size:12.5px; line-height:1.5; }
+  .scroll-x{ overflow-x:auto; }
+  .chips{ display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .chip{ background:#e9efe5; border:1px solid #c7d6c1; color:var(--green-dark); border-radius:14px; padding:5px 11px; font-size:12px; font-weight:700; cursor:pointer; }
+  footer.bar{ position:fixed; bottom:0;left:0;right:0; background:var(--card); border-top:1px solid var(--line); padding:10px 14px; display:flex; gap:10px; z-index:20; }
+  .btn{ flex:1; padding:13px; border-radius:8px; border:none; font-size:14.5px; font-weight:700; }
+  .btn-primary{ background:var(--amber); color:#fff; }
+  .btn-secondary{ background:var(--green-dark); color:#fff; }
+  .btn-small{ padding:9px 12px; border-radius:6px; border:1px solid var(--green); background:#fff; color:var(--green-dark); font-weight:700; font-size:12.5px; }
+</style>
+</head>
+<body data-tool="1">
+<header>
+  <h1>Medication & Vitamin Calculator</h1>
+  <p>CPL Poultry Division</p>
+</header>
+<div class="wrap">
+
+  <div class="card">
+    <h2>1. Birds</h2>
+    <div class="row">
+      <div class="field"><label>Date</label><input type="date" id="f-date"></div>
+      <div class="field"><label>House / Pen (optional)</label><input type="text" id="f-house" placeholder="e.g. Breeder House 3"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Number of Males</label><input type="number" inputmode="numeric" min="0" id="n-m" placeholder="0"></div>
+      <div class="field"><label>Number of Females</label><input type="number" inputmode="numeric" min="0" id="n-f" placeholder="0"></div>
+      <div class="field"><label>Days of treatment</label><input type="number" inputmode="numeric" min="1" id="days" value="1"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. Medication or Vitamin</h2>
+    <div class="row">
+      <div class="field"><label>Product name</label><input type="text" id="p-name" list="p-list" placeholder="e.g. Vitamin AD3E, Tylosin"><datalist id="p-list"></datalist></div>
+      <div class="field"><label>The product is</label><select id="p-form"><option value="liq">Liquid (ml / litres)</option><option value="pow">Powder (mg / g / kg)</option></select></div>
+    </div>
+    <div class="row">
+      <div class="field" style="flex:2;min-width:220px;"><label>How is the dose written on the label?</label>
+        <select id="p-method">
+          <option value="bird">Per bird (each bird gets this amount)</option>
+          <option value="bw">Per kg of body weight</option>
+          <option value="water">Per litre of drinking water</option>
+          <option value="k">Per 1,000 birds</option>
+          <option value="tonne">Per tonne of feed</option>
+          <option value="kgfeed">Per kg of feed</option>
+        </select></div>
+    </div>
+    <div class="row">
+      <div class="field sm"><label id="l-rate">Dose</label><input type="number" inputmode="decimal" min="0" step="any" id="p-rate" placeholder="0"></div>
+      <div class="field sm"><label>Dose unit</label><select id="p-unit"></select></div>
+      <div class="field sm" id="w-times"><label>Times per day</label><input type="number" inputmode="numeric" min="1" id="p-times" value="1"></div>
+    </div>
+    <div class="row" id="w-sex"></div>
+    <div class="row">
+      <div class="field sm"><label>Pack / bottle size (optional)</label><input type="number" inputmode="decimal" min="0" step="any" id="pk-size" placeholder="e.g. 1"></div>
+      <div class="field sm"><label>Pack unit</label><select id="pk-unit"></select></div>
+    </div>
+    <div class="hint">Always follow the product label or the vet's instruction. This app only does the sums from the figures you type.</div>
+    <div class="row" style="margin-top:10px;"><button class="btn-small" onclick="saveProduct()">★ Save this product</button><button class="btn-small" onclick="delProduct()">Delete saved product</button></div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Result</h2>
+    <div class="scroll-x"><table class="res"><thead><tr><th></th><th>Birds</th><th id="th-extra" class="hide"></th><th>Needed</th></tr></thead><tbody id="res-body"></tbody></table></div>
+    <div class="formula" id="formula">Type the number of males and females and the dose. The answer appears here.</div>
+    <div id="pack-out" class="formula hide"></div>
+  </div>
+</div>
+
+<footer class="bar">
+  <button class="btn btn-secondary" onclick="resetAll()">Clear</button>
+  <button class="btn btn-primary" onclick="makePdf()">Generate PDF</button>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const LS = "cpl_medcalc_v1";
+const UNITS = { liq:[["ml",1],["L",1000]], pow:[["mg",0.001],["g",1],["kg",1000]] };
+const METHOD = {
+  bird:{ per:"per bird", times:true },
+  bw:{ per:"per kg body weight", times:true, need:"wt" },
+  water:{ per:"per litre of water", need:"water" },
+  k:{ per:"per 1,000 birds" },
+  tonne:{ per:"per tonne of feed", need:"feed" },
+  kgfeed:{ per:"per kg of feed", need:"feed" }
+};
+const SEX = [["m","Males"],["f","Females"]];
+let lastSex = {};   // remembered extra figures (weight, water, feed) while the page is open
+
+function num(v){ const n = parseFloat(String(v == null ? "" : v).replace(/,/g,"")); return isFinite(n) && n > 0 ? n : 0; }
+function commas(n, d){ return Number(n).toLocaleString("en-US", { maximumFractionDigits: d == null ? 2 : d }); }
+function unitFactor(form, u){ const f = UNITS[form].filter(x=>x[0]===u)[0]; return f ? f[1] : 1; }
+function baseName(form){ return form === "liq" ? "ml" : "g"; }
+// shows an amount in the most readable unit
+function pretty(base, form){
+  if(form === "liq") return base >= 1000 ? commas(base/1000, 3) + " L" : (base > 0 && base < 1) ? commas(base, 4) + " ml" : commas(base, 2) + " ml";
+  if(base >= 1000) return commas(base/1000, 3) + " kg";
+  if(base > 0 && base < 1) return commas(base*1000, 1) + " mg";
+  return commas(base, 2) + " g";
+}
+function alt(base, form){
+  if(form === "liq") return base >= 1000 ? commas(base, 1) + " ml" : "";
+  return base >= 1000 ? commas(base, 1) + " g" : "";
+}
+
+function fillUnits(){
+  const form = $("p-form").value, keep = $("p-unit").value;
+  $("p-unit").innerHTML = UNITS[form].map(u=>`<option>${u[0]}</option>`).join("");
+  if(UNITS[form].some(u=>u[0]===keep)) $("p-unit").value = keep; else $("p-unit").value = UNITS[form][form === "liq" ? 0 : 1][0];
+  const pk = $("pk-unit").value; $("pk-unit").innerHTML = UNITS[form].map(u=>`<option>${u[0]}</option>`).join(""); $("pk-unit").value = UNITS[form].some(u=>u[0]===pk) ? pk : UNITS[form][form === "liq" ? 1 : 2][0];
+}
+function drawExtra(){
+  const m = METHOD[$("p-method").value], box = $("w-sex");
+  $("w-times").classList.toggle("hide", !m.times);
+  $("l-rate").textContent = "Dose (" + m.per + ")";
+  const lab = { wt:["Average weight (kg)","e.g. 4.2"], water:["Water drunk per bird per day (ml)","e.g. 250"], feed:["Feed eaten per bird per day (g)","e.g. 150"] }[m.need];
+  if(!m.need){ box.innerHTML = ""; return; }
+  box.innerHTML = SEX.map(s=>`<div class="sexcol"><h3>${s[1]}</h3><label>${lab[0]}</label><input type="number" inputmode="decimal" min="0" step="any" id="x-${s[0]}" placeholder="${lab[1]}" value="${lastSex[m.need+s[0]] || ""}" oninput="lastSex['${m.need}${s[0]}']=this.value;calc()"></div>`).join("");
+}
+
+// ---- the formulas ----
+function compute(){
+  const form = $("p-form").value, mk = $("p-method").value, M = METHOD[mk], rate = num($("p-rate").value) * unitFactor(form, $("p-unit").value);
+  const days = Math.max(1, Math.round(num($("days").value)) || 1), times = M.times ? Math.max(1, Math.round(num($("p-times").value)) || 1) : 1;
+  const out = { form:form, mk:mk, M:M, days:days, times:times, rate:rate, rows:[], ok:false };
+  SEX.forEach(s=>{
+    const n = Math.round(num($("n-" + s[0]).value)), x = M.need ? num(($("x-" + s[0]) || {}).value) : 1;
+    let amt = 0, extra = null, f = "", missing = false;
+    if(mk === "bird"){ amt = rate * n * days * times; f = `${n} birds × ${days} day(s) × ${times} time(s) × dose`; }
+    else if(mk === "bw"){ amt = rate * x * n * days * times; f = `${n} birds × ${x} kg × ${days} day(s) × ${times} time(s) × dose`; missing = !x; extra = { label:"Total body weight", val:commas(x*n, 1) + " kg" }; }
+    else if(mk === "water"){ const L = n * x / 1000 * days; amt = rate * L; f = `${commas(L, 2)} L of water × dose`; missing = !x; extra = { label:"Water needed", val:commas(L, 1) + " L" }; }
+    else if(mk === "k"){ amt = rate * n / 1000 * days; f = `${n} birds ÷ 1,000 × ${days} day(s) × dose`; }
+    else if(mk === "tonne"){ const kg = n * x / 1000 * days; amt = rate * kg / 1000; f = `${commas(kg, 2)} kg of feed ÷ 1,000 × dose`; missing = !x; extra = { label:"Feed needed", val:commas(kg, 1) + " kg" }; }
+    else { const kg = n * x / 1000 * days; amt = rate * kg; f = `${commas(kg, 2)} kg of feed × dose`; missing = !x; extra = { label:"Feed needed", val:commas(kg, 1) + " kg" }; }
+    out.rows.push({ key:s[0], name:s[1], n:n, amt:amt, extra:extra, f:f, missing:missing, x:x });
+  });
+  out.ok = rate > 0 && out.rows.some(r=>r.n > 0);
+  out.total = out.rows.reduce((a,r)=>a + r.amt, 0); out.totalN = out.rows.reduce((a,r)=>a + r.n, 0);
+  return out;
+}
+function calc(){
+  const R = compute(), form = R.form, body = $("res-body"), M = R.M;
+  const ex = M.need ? { wt:"Total body weight", water:"Water needed", feed:"Feed needed" }[M.need] : "";
+  $("th-extra").textContent = ex; $("th-extra").classList.toggle("hide", !ex);
+  const cell = (r)=> ex ? `<td>${r.extra && r.n && !r.missing ? r.extra.val : "—"}</td>` : "";
+  body.innerHTML = R.rows.map(r=>`<tr><td><b>${r.name}</b></td><td>${commas(r.n,0)}</td>${cell(r)}<td>${(r.n && R.rate && !r.missing) ? `<b>${pretty(r.amt, form)}</b><small>${alt(r.amt, form) ? alt(r.amt, form) + " · " : ""}${pretty(r.amt/r.n, form)} per bird</small>` : "—"}</td></tr>`).join("")
+    + `<tr class="tot"><td>TOTAL</td><td>${commas(R.totalN,0)}</td>${ex ? `<td>${commas(R.rows.reduce((a,r)=>a+(r.extra&&r.n&&!r.missing?parseFloat(r.extra.val.replace(/,/g,"")):0),0),1)} ${ex.indexOf("Water")===0?"L":"kg"}</td>` : ""}<td>${R.ok ? pretty(R.total, form) : "—"}${R.ok && alt(R.total, form) ? `<small>${alt(R.total, form)}</small>` : ""}</td></tr>`;
+  const fm = $("formula"), miss = R.rows.filter(r=>r.n && r.missing);
+  if(!R.ok){ fm.textContent = "Type the number of males and females and the dose. The answer appears here."; }
+  else if(miss.length){ fm.innerHTML = "<b>Missing figure:</b> type the " + { wt:"average weight", water:"water per bird", feed:"feed per bird" }[M.need] + " for " + miss.map(r=>r.name.toLowerCase()).join(" and ") + "."; }
+  else {
+    const dose = commas(num($("p-rate").value), 4) + " " + $("p-unit").value + " " + M.per;
+    fm.innerHTML = "<b>Formula used:</b> dose " + dose + (R.times > 1 ? " × " + R.times + " times a day" : "") + " for " + R.days + " day(s)<br>" +
+      R.rows.filter(r=>r.n).map(r=>`${r.name}: ${r.f.replace("dose", commas(num($("p-rate").value),4) + " " + $("p-unit").value)} = <b>${pretty(r.amt, form)}</b>`).join("<br>");
+  }
+  // packs
+  const ps = num($("pk-size").value) * unitFactor(form, $("pk-unit").value), po = $("pack-out");
+  if(R.ok && ps > 0 && !miss.length){
+    const packs = Math.ceil(R.total / ps - 1e-9), pm = R.rows.filter(r=>r.n).map(r=>`${r.name}: ${Math.ceil(r.amt/ps - 1e-9)}`).join(" · ");
+    po.innerHTML = `<b>Packs needed:</b> ${packs} (${commas(num($("pk-size").value),3)} ${$("pk-unit").value} each, rounded up)<br><span style="font-size:11.5px;color:#6a6a5e;">If bought separately — ${pm}. Left over: ${pretty(packs*ps - R.total, form)}</span>`; po.classList.remove("hide");
+  } else po.classList.add("hide");
+  return R;
+}
+
+// ---- saved products (kept on this device) ----
+function loadStore(){ try{ return JSON.parse(localStorage.getItem(LS)) || {}; }catch(e){ return {}; } }
+function saveStore(o){ try{ localStorage.setItem(LS, JSON.stringify(o)); }catch(e){} }
+function drawChips(){
+  const st = loadStore(), names = Object.keys(st).sort();
+  $("p-list").innerHTML = names.map(n=>`<option value="${n.replace(/"/g,"&quot;")}">`).join("");
+  $("chips").innerHTML = names.length ? names.map(n=>`<span class="chip" data-n="${n.replace(/"/g,"&quot;")}">${n.replace(/</g,"&lt;")}</span>`).join("") : '<span class="hint">No saved products yet. Fill in a product and press “Save this product”.</span>';
+  $("chips").querySelectorAll(".chip").forEach(c=>c.onclick = ()=>loadProduct(c.dataset.n));
+}
+function saveProduct(){
+  const n = $("p-name").value.trim(); if(!n) return alert("Type the product name first.");
+  const st = loadStore(); st[n] = { form:$("p-form").value, method:$("p-method").value, rate:$("p-rate").value, unit:$("p-unit").value, times:$("p-times").value, pk:$("pk-size").value, pu:$("pk-unit").value, extra:lastSex };
+  saveStore(st); drawChips(); alert("Saved “" + n + "” on this device.");
+}
+function loadProduct(n){
+  const p = loadStore()[n]; if(!p) return;
+  $("p-name").value = n; $("p-form").value = p.form; fillUnits(); $("p-method").value = p.method; drawExtra();
+  $("p-unit").value = p.unit; $("p-rate").value = p.rate; $("p-times").value = p.times || 1; $("pk-size").value = p.pk || ""; fillUnits(); $("pk-unit").value = p.pu || $("pk-unit").value;
+  lastSex = Object.assign({}, p.extra || {}); drawExtra(); calc();
+}
+function delProduct(){
+  const n = $("p-name").value.trim(), st = loadStore(); if(!st[n]) return alert("Type or tap the saved product you want to delete.");
+  if(!confirm("Delete saved product “" + n + "”?")) return; delete st[n]; saveStore(st); drawChips();
+}
+function resetAll(){
+  if(!confirm("Clear everything?")) return;
+  ["n-m","n-f","p-name","p-rate","pk-size","f-house"].forEach(i=>$(i).value = ""); $("days").value = 1; $("p-times").value = 1; lastSex = {}; drawExtra(); calc();
+}
+$("p-name").addEventListener("change", ()=>{ if(loadStore()[$("p-name").value.trim()]) loadProduct($("p-name").value.trim()); });
+
+// ---- PDF ----
+function niceDate(d){ if(!d) return ""; const p = d.split("-"); return p[2] + "/" + p[1] + "/" + p[0]; }
+function makePdf(){
+  const R = calc(); if(!R.ok) return alert("Type the number of birds and the dose first.");
+  if(R.rows.some(r=>r.n && r.missing)) return alert("A figure is missing — see the message under the result.");
+  if(!window.jspdf) return alert("The PDF tool did not load. Connect to the internet once, then try again.");
+  const { jsPDF } = window.jspdf, doc = new jsPDF({ unit:"pt", format:"a4" }), W = doc.internal.pageSize.getWidth(), L = 34, Rr = 34, form = R.form, M = R.M;
+  doc.setFont("helvetica","bold"); doc.setFontSize(13); doc.setTextColor(43,65,39); doc.text("CPL COCONUT PRODUCTS LIMITED — POULTRY DIVISION", W/2, 24, { align:"center" });
+  doc.setFontSize(11.5); doc.text("MEDICATION & VITAMIN DOSE CALCULATION", W/2, 39, { align:"center" });
+  doc.setDrawColor(201,138,44); doc.setLineWidth(1.5); doc.line(L, 46, W - Rr, 46); doc.setTextColor(0,0,0);
+  doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
+  const d = $("f-date").value, name = $("p-name").value.trim() || "_______________", dose = commas(num($("p-rate").value), 4) + " " + $("p-unit").value + " " + M.per;
+  doc.text("Date: " + (niceDate(d) || "_______________"), L, 62); doc.text("House / Pen: " + ($("f-house").value.trim() || "_______________"), L + 200, 62);
+  doc.text("Product: " + name + "  (" + (form === "liq" ? "liquid" : "powder") + ")", L, 76); doc.text("Dose: " + dose + (R.times > 1 ? ", " + R.times + " times a day" : ""), L, 90); doc.text("Days of treatment: " + R.days, L + 300, 90);
+  const ex = M.need ? { wt:"Total body weight", water:"Water needed", feed:"Feed needed" }[M.need] : null;
+  const head = [["", "Birds"].concat(ex ? [ex] : []).concat(["Amount needed", "Per bird"])];
+  const rows = R.rows.map(r=>[r.name, commas(r.n,0)].concat(ex ? [r.n && r.extra ? r.extra.val : "—"] : []).concat([r.n ? pretty(r.amt, form) : "—", r.n ? pretty(r.amt / r.n, form) : "—"]));
+  const foot = ["TOTAL", commas(R.totalN,0)].concat(ex ? [""] : []).concat([pretty(R.total, form), R.totalN ? pretty(R.total / R.totalN, form) : "—"]);
+  doc.autoTable({ startY:104, margin:{ left:L, right:Rr }, styles:{ fontSize:10, cellPadding:8, halign:"center", lineColor:[180,180,170], lineWidth:.4 }, headStyles:{ fillColor:[47,72,45], textColor:255, fontStyle:"bold" },
+    head:head, body:rows, foot:[foot], footStyles:{ fillColor:[251,236,235], textColor:[179,38,30], fontStyle:"bold" }, columnStyles:{ 0:{ halign:"left", fontStyle:"bold" } }, rowPageBreak:"avoid" });
+  let y = doc.lastAutoTable.finalY + 20;
+  const need = (h)=>{ if(y + h > 790){ doc.addPage(); y = 40; } };
+  doc.setFont("helvetica","bold"); doc.setFontSize(10.5); need(30); doc.text("How it was worked out", L, y); y += 14; doc.setFont("helvetica","normal"); doc.setFontSize(9.5);
+  R.rows.filter(r=>r.n).forEach(r=>{ const t = r.name + ": " + r.f.replace("dose", commas(num($("p-rate").value), 4) + " " + $("p-unit").value) + " = " + pretty(r.amt, form); const ls = doc.splitTextToSize(t, W - L - Rr); need(ls.length * 12 + 4); doc.text(ls, L, y); y += ls.length * 12 + 4; });
+  const ps = num($("pk-size").value) * unitFactor(form, $("pk-unit").value);
+  if(ps > 0){ const packs = Math.ceil(R.total / ps - 1e-9), t = "Packs needed: " + packs + " (" + commas(num($("pk-size").value), 3) + " " + $("pk-unit").value + " each, rounded up)."; need(18); y += 4; doc.setFont("helvetica","bold"); doc.text(t, L, y); y += 16; }
+  need(70); y += 20; doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setDrawColor(100,100,100); doc.setLineWidth(.5);
+  doc.line(L, y, L + 200, y); doc.line(W - Rr - 200, y, W - Rr, y); doc.text("Prepared by", L, y + 12); doc.text("Checked by", W - Rr - 200, y + 12);
+  doc.setFontSize(8.5); doc.setTextColor(110,110,100); doc.text("Follow the product label or the vet's instruction. This sheet only shows the calculation.", L, y + 36);
+  const t = new Date().toLocaleDateString("en-GB").split("/").join(" "), fd = d ? niceDate(d).replace(/\//g, " ") : t;
+  doc.save(fd + " Medication Calculation " + (name.replace(/[^\w ]+/g, "").trim() || "Product") + ".pdf");
+}
+
+["n-m","n-f","days","p-rate","p-times","pk-size"].forEach(i=>$(i).addEventListener("input", calc));
+$("p-form").addEventListener("change", ()=>{ fillUnits(); calc(); });
+$("p-unit").addEventListener("change", calc); $("pk-unit").addEventListener("change", calc);
+$("p-method").addEventListener("change", ()=>{ drawExtra(); calc(); });
+document.addEventListener("DOMContentLoaded", ()=>{
+  const t = new Date(); $("f-date").value = t.getFullYear() + "-" + String(t.getMonth()+1).padStart(2,"0") + "-" + String(t.getDate()).padStart(2,"0");
+  fillUnits(); drawExtra(); drawChips(); calc();
+});
+</script>
+</body>
+</html>
